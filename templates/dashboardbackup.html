@@ -1,0 +1,1640 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AquaSense | Dashboard</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="app-body">
+
+<div class="app-layout">
+
+    <aside class="sidebar">
+
+        <a href="{{ url_for('dashboard') }}" class="brand">
+            Aqua<span>Sense</span>
+        </a>
+
+        <div class="nav-label">WORKSPACE</div>
+
+        <nav class="nav">
+
+            <a class="active" href="{{ url_for('dashboard') }}">
+                ▦ Dashboard
+            </a>
+
+            <a href="#upload">↑ Dataset Analysis</a>
+
+            <a href="#results">⌁ Analysis Results</a>
+
+            <a href="{{ url_for('history') }}">
+                ▤ Reports & History
+            </a>
+
+            <a href="{{ url_for('environment') }}">
+                🌿 Environment
+            </a>
+
+        </nav>
+
+        <div class="sidebar-note">
+
+            <strong>AquaSense Intelligence</strong>
+
+            <p>
+                Data-driven water quality insights from
+                uploaded CSV datasets.
+            </p>
+
+        </div>
+
+    </aside>
+
+    <main class="main">
+
+        <header class="topbar">
+
+            <div>
+
+                <h1>Welcome, {{ user.name }}!</h1>
+
+                <p class="subtitle">
+                    Your water quality intelligence workspace
+                </p>
+
+            </div>
+
+            <div class="navbar-actions">
+
+                <details class="profile">
+
+                    <summary title="Account">👤</summary>
+
+                    <div class="profile-menu">
+
+                        <strong>{{ user.name }}</strong>
+
+                        <p>{{ user.email }}</p>
+
+                    </div>
+
+                </details>
+
+                <a class="btn btn-outline logout-button"
+                   href="{{ url_for('logout') }}">
+                    Logout ↗
+                </a>
+
+            </div>
+
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% for category, message in messages %}
+
+                <div class="flash-message {{ category }}">
+                    {{ message }}
+                </div>
+
+            {% endfor %}
+
+        {% endwith %}
+
+        <!-- OVERVIEW CARDS -->
+
+        <section class="grid overview-grid">
+
+            <div class="card">
+
+                <div class="eyebrow">PLATFORM</div>
+
+                <div class="big-number accent">
+                    AquaSense
+                </div>
+
+                <div class="metric-caption">
+                    Water quality intelligence
+                </div>
+
+            </div>
+
+            <div class="card">
+
+                <div class="eyebrow">ANALYSIS METHOD</div>
+
+                <div class="big-number">
+                    Hybrid AI
+                </div>
+
+                <div class="metric-caption">
+                    Dynamic Analysis + Gemini AI
+                </div>
+
+            </div>
+
+            <div class="card">
+
+                <div class="eyebrow">SAVED REPORTS</div>
+
+                <div class="big-number">
+                    {{ total_uploads }}
+                </div>
+
+                <div class="metric-caption">
+                    Saved dataset analyses
+                </div>
+
+            </div>
+
+            <div class="card">
+
+                <div class="eyebrow">CURRENT STATUS</div>
+
+                <div class="big-number accent">
+
+                    {% if latest_result %}
+                        Ready
+                    {% else %}
+                        Waiting
+                    {% endif %}
+
+                </div>
+
+                <div class="metric-caption">
+
+                    {% if latest_result %}
+                        Dataset analyzed
+                    {% else %}
+                        Upload a dataset to begin
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- CSV UPLOAD -->
+
+        <section class="section card" id="upload">
+
+            <div class="section-heading">
+
+                <div>
+
+                    <h2>Upload water quality dataset</h2>
+
+                    <p>
+                        Upload a CSV dataset for dynamic scientific
+                        analysis and Gemini AI interpretation.
+                    </p>
+
+                </div>
+
+                <span class="badge">
+                    CSV · Maximum 20 MB
+                </span>
+
+            </div>
+
+            <div class="upload-box">
+
+                <form class="upload-form"
+                      method="POST"
+                      action="{{ url_for('upload') }}"
+                      enctype="multipart/form-data">
+
+                    <input type="file"
+                           name="dataset"
+                           accept=".csv"
+                           required>
+
+                    <button class="btn" type="submit">
+                        Analyze Dataset →
+                    </button>
+
+                </form>
+
+            </div>
+
+            <p class="notice">
+                Potability is optional. If your CSV contains a valid
+                Potability target, the configured machine-learning
+                workflow can use it. If it does not, AquaSense still
+                performs dynamic statistical analysis of the available
+                columns, including numeric measurements, categorical
+                information, locations, coordinates, dates and IDs.
+            </p>
+
+        </section>
+
+        <!-- ANALYSIS RESULTS -->
+
+        <section class="section" id="results">
+
+            <div class="section-heading">
+
+                <div>
+
+                    <h2>Analysis overview</h2>
+
+                    <p class="subtitle">
+                        Findings from your latest dataset analysis.
+                    </p>
+
+                </div>
+
+                {% if latest_result and latest_report_id %}
+
+                    <a class="btn btn-outline"
+                       href="{{ url_for('report', report_id=latest_report_id) }}">
+
+                        View Full Report →
+
+                    </a>
+
+                {% endif %}
+
+            </div>
+
+            {% if latest_result %}
+
+                <!-- GEMINI AI STATUS -->
+
+                <div class="card">
+
+                    {% set ai_status = latest_ai_report.get('status', 'unavailable')
+                        if latest_ai_report else 'unavailable' %}
+
+                    <div class="section-heading">
+
+                        <div>
+                            <div class="eyebrow">AQUASENSE AI</div>
+                            <h2>Gemini AI Research Status</h2>
+                        </div>
+
+                        <span class="badge">Gemini AI</span>
+
+                    </div>
+
+                    <p>
+                        Gemini is the only AI provider used by AquaSense.
+                        It interprets the calculated dataset results and
+                        generates scientific explanations, potential
+                        water-quality concerns and recommendations.
+                    </p>
+
+                    {% if ai_status == 'success' %}
+
+                        <p class="notice">
+                            Gemini AI research report is available
+                            for this analysis.
+                        </p>
+
+                    {% elif ai_status == 'fallback' %}
+
+                        <p class="notice">
+                            Gemini could not complete the report.
+                            The application may display its locally
+                            generated analysis summary instead.
+                            No alternative AI provider is used.
+                        </p>
+
+                    {% else %}
+
+                        <p class="notice">
+                            Gemini AI report is currently unavailable.
+                            Your calculated dataset analysis remains
+                            available.
+                        </p>
+
+                    {% endif %}
+
+                    {% if latest_report_id %}
+
+                        <a class="btn"
+                           href="{{ url_for('report', report_id=latest_report_id) }}">
+                            Open Complete AI Report →
+                        </a>
+
+                    {% endif %}
+
+                </div>
+
+                <!-- SUMMARY CARDS -->
+
+                <div class="grid metric-grid">
+
+                    <div class="card">
+
+                        <div class="eyebrow">
+                            TOTAL RECORDS
+                        </div>
+
+                        <div class="big-number">
+                            {{ latest_result.total_records }}
+                        </div>
+
+                        <div class="metric-caption">
+                            Rows analyzed
+                        </div>
+
+                    </div>
+
+                    {% if latest_result.ml_status == 'completed' %}
+
+                        <div class="card">
+
+                            <div class="eyebrow">
+                                PREDICTED POTABLE
+                            </div>
+
+                            <div class="big-number accent">
+                                {{ latest_result.potable_count }}
+                            </div>
+
+                            <div class="metric-caption">
+                                Predicted class 1
+                            </div>
+
+                        </div>
+
+                        <div class="card">
+
+                            <div class="eyebrow">
+                                PREDICTED NOT POTABLE
+                            </div>
+
+                            <div class="big-number">
+                                {{ latest_result.not_potable_count }}
+                            </div>
+
+                            <div class="metric-caption">
+                                Predicted class 0
+                            </div>
+
+                        </div>
+
+                    {% else %}
+
+                        <div class="card">
+
+                            <div class="eyebrow">
+                                ML STATUS
+                            </div>
+
+                            <div class="big-number">
+                                Skipped
+                            </div>
+
+                            <div class="metric-caption">
+                                Dynamic analysis only
+                            </div>
+
+                        </div>
+
+                        <div class="card">
+
+                            <div class="eyebrow">
+                                DETECTED PARAMETERS
+                            </div>
+
+                            <div class="big-number">
+                                {{ latest_result.numeric_parameters|length }}
+                            </div>
+
+                            <div class="metric-caption">
+                                Numeric parameters analyzed
+                            </div>
+
+                        </div>
+
+                    {% endif %}
+
+                    <div class="card">
+
+                        <div class="eyebrow">
+                            MISSING VALUES
+                        </div>
+
+                        <div class="big-number">
+                            {{ latest_result.total_missing or 0 }}
+                        </div>
+
+                        <div class="metric-caption">
+                            Missing values in dataset
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <!-- MODEL PERFORMANCE -->
+
+                {% if latest_result.ml_status == 'completed'
+                      and latest_result.mode == 'training'
+                      and latest_result.metrics %}
+
+                    <div class="section">
+
+                        <h2>Model performance</h2>
+
+                        <p class="subtitle">
+                            Performance on held-out test records.
+                        </p>
+
+                        <div class="grid metric-grid section">
+
+                            <div class="card">
+
+                                <div class="eyebrow">
+                                    ACCURACY
+                                </div>
+
+                                <div class="big-number">
+                                    {{ latest_result.metrics.accuracy }}%
+                                </div>
+
+                            </div>
+
+                            <div class="card">
+
+                                <div class="eyebrow">
+                                    PRECISION
+                                </div>
+
+                                <div class="big-number">
+                                    {{ latest_result.metrics.precision }}%
+                                </div>
+
+                            </div>
+
+                            <div class="card">
+
+                                <div class="eyebrow">
+                                    RECALL
+                                </div>
+
+                                <div class="big-number">
+                                    {{ latest_result.metrics.recall }}%
+                                </div>
+
+                            </div>
+
+                            <div class="card">
+
+                                <div class="eyebrow">
+                                    F1 SCORE
+                                </div>
+
+                                <div class="big-number">
+                                    {{ latest_result.metrics.f1_score }}%
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                {% elif latest_result.ml_status == 'completed' %}
+
+                    <div class="notice">
+
+                        This dataset was processed using the previously
+                        trained Random Forest model.
+
+                        Evaluation metrics are unavailable because
+                        this CSV does not contain known Potability labels.
+
+                    </div>
+
+                {% else %}
+
+                    <div class="notice">
+
+                        Machine-learning classification was skipped.
+
+                        {{ latest_result.ml_message }}
+
+                    </div>
+
+                {% endif %}
+
+                <!-- PREDICTION DISTRIBUTION -->
+
+                {% if latest_result.ml_status == 'completed' %}
+
+                    <div class="grid two-grid section">
+
+                        <div class="card">
+
+                            <h2>Prediction distribution</h2>
+
+                            <p class="subtitle">
+                                Model classifications across records.
+                            </p>
+
+                            <div class="bar-row">
+
+                                <div class="bar-label">
+
+                                    <span>Predicted potable</span>
+
+                                    <span>
+                                        {{ latest_result.potable_count or 0 }}
+                                    </span>
+
+                                </div>
+
+                                <div class="bar-track">
+
+                                    <div class="bar-fill"
+                                         style="width: {{ (((latest_result.potable_count or 0) / latest_result.total_records * 100) if latest_result.total_records else 0) }}%">
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                            <div class="bar-row">
+
+                                <div class="bar-label">
+
+                                    <span>Predicted not potable</span>
+
+                                    <span>
+                                        {{ latest_result.not_potable_count or 0 }}
+                                    </span>
+
+                                </div>
+
+                                <div class="bar-track">
+
+                                    <div class="bar-fill amber"
+                                         style="width: {{ (((latest_result.not_potable_count or 0) / latest_result.total_records * 100) if latest_result.total_records else 0) }}%">
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                        <div class="card">
+
+                            <h2>Dataset quality</h2>
+
+                            <p class="subtitle">
+                                Quality indicators from the uploaded CSV.
+                            </p>
+
+                            <p class="notice">
+                                Duplicate rows:
+                                {{ latest_result.duplicate_rows or 0 }}
+                            </p>
+
+                            <p class="notice">
+                                Missing values:
+                                {{ latest_result.total_missing or 0 }}
+                            </p>
+
+                            <p class="notice">
+                                Total records:
+                                {{ latest_result.total_records or 0 }}
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                {% endif %}
+
+                <!-- DYNAMIC COLUMN PROFILES -->
+
+                {% set profiles = latest_result.column_profiles or {} %}
+
+                <section class="section card">
+
+                    <div class="section-heading">
+
+                        <div>
+                            <h2>Complete CSV Column Analysis</h2>
+                            <p class="subtitle">
+                                Every column is analyzed according to its detected data type.
+                            </p>
+                        </div>
+
+                        <span class="badge">
+                            {{ profiles|length }} Columns
+                        </span>
+
+                    </div>
+
+                    <div class="table-wrap">
+
+                        <table>
+
+                            <thead>
+                                <tr>
+                                    <th>Column</th>
+                                    <th>Detected Type</th>
+                                    <th>Records</th>
+                                    <th>Missing</th>
+                                    <th>Unique Values</th>
+                                    <th>Unit</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                {% for name, profile in (profiles.items() if profiles is mapping else []) %}
+
+                                    <tr>
+                                        <td>{{ name }}</td>
+                                        <td>
+                                            <span class="badge">
+                                                {{ profile.get('data_type', 'Unknown') }}
+                                            </span>
+                                        </td>
+                                        <td>{{ profile.get('non_null_count', 0) }}</td>
+                                        <td>{{ profile.get('missing_count', 0) }}</td>
+                                        <td>{{ profile.get('unique_values', 0) }}</td>
+                                        <td>{{ profile.get('unit') or 'Not specified' }}</td>
+                                    </tr>
+
+                                {% else %}
+
+                                    <tr>
+                                        <td colspan="6">
+                                            No column profiles available.
+                                        </td>
+                                    </tr>
+
+                                {% endfor %}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                    <p class="notice">
+                        Identifiers and location columns are retained as
+                        dataset metadata. They are not automatically treated
+                        as scientific water-quality measurements.
+                    </p>
+
+                </section>
+
+                <!-- CATEGORICAL ANALYSIS -->
+
+                {% set categorical = latest_result.categorical_statistics or {} %}
+
+                <section class="section card">
+
+                    <h2>Categorical Data Analysis</h2>
+
+                    <p class="subtitle">
+                        Frequency distributions of categorical,
+                        station, district, river, state and other
+                        text-based fields.
+                    </p>
+
+                    {% if categorical %}
+
+                        {% for column, details in (categorical.items() if categorical is mapping else []) %}
+
+                            <div class="card parameter-card">
+
+                                <h3>{{ column }}</h3>
+
+                                <p class="notice">
+                                    Unique values:
+                                    {{ details.get('unique_values', 0) }}
+                                    |
+                                    Records:
+                                    {{ details.get('count', 0) }}
+                                    |
+                                    Cardinality:
+                                    {{ details.get('cardinality', 'Unknown') }}
+                                </p>
+
+                                <div class="table-wrap">
+
+                                    <table>
+
+                                        <thead>
+                                            <tr>
+                                                <th>Category</th>
+                                                <th>Count</th>
+                                                <th>Percentage</th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody>
+
+                                            {% for item in details.get('top_values', []) %}
+
+                                                <tr>
+                                                    <td>{{ item.get('value') }}</td>
+                                                    <td>{{ item.get('count') }}</td>
+                                                    <td>
+                                                        {{ item.get('percentage', 0) }}%
+                                                    </td>
+                                                </tr>
+
+                                            {% else %}
+
+                                                <tr>
+                                                    <td colspan="3">
+                                                        No frequency information available.
+                                                    </td>
+                                                </tr>
+
+                                            {% endfor %}
+
+                                        </tbody>
+
+                                    </table>
+
+                                </div>
+
+                            </div>
+
+                        {% endfor %}
+
+                    {% else %}
+
+                        <p class="notice">
+                            No categorical columns were detected.
+                        </p>
+
+                    {% endif %}
+
+                </section>
+
+                <!-- GEOGRAPHIC ANALYSIS -->
+
+                {% set geographic = latest_result.geographic_summary or {} %}
+                {% set location_summary = latest_result.location_summary or {} %}
+
+                <section class="section card">
+
+                    <h2>Geographic and Location Analysis</h2>
+
+                    <p class="subtitle">
+                        Detected geographic coordinates and
+                        location-wise dataset summaries.
+                    </p>
+
+                    {% if geographic.get('available') %}
+
+                        {% if geographic.get('location_fields') %}
+
+                            <h3>Location fields</h3>
+
+                            <div class="table-wrap">
+
+                                <table>
+
+                                    <thead>
+                                        <tr>
+                                            <th>Column</th>
+                                            <th>Location Type</th>
+                                            <th>Unique Locations</th>
+                                            <th>Sample Locations</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+
+                                        {% for column, details in (geographic.get('location_fields', {}).items() if geographic.get('location_fields') is mapping else []) %}
+
+                                            <tr>
+                                                <td>{{ column }}</td>
+                                                <td>{{ details.get('location_type') }}</td>
+                                                <td>{{ details.get('unique_locations', 0) }}</td>
+                                                <td>
+                                                    {{ details.get('sample_locations', [])|join(', ') }}
+                                                </td>
+                                            </tr>
+
+                                        {% endfor %}
+
+                                    </tbody>
+
+                                </table>
+
+                            </div>
+
+                        {% endif %}
+
+                        {% if geographic.get('coordinates') %}
+
+                            <h3>Coordinate information</h3>
+
+                            <div class="table-wrap">
+
+                                <table>
+
+                                    <thead>
+                                        <tr>
+                                            <th>Coordinate</th>
+                                            <th>Valid Records</th>
+                                            <th>Minimum</th>
+                                            <th>Maximum</th>
+                                            <th>Mean</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+
+                                        {% for column, details in (geographic.get('coordinates', {}).items() if geographic.get('coordinates') is mapping else []) %}
+
+                                            <tr>
+                                                <td>{{ column }}</td>
+                                                <td>{{ details.get('count', 0) }}</td>
+                                                <td>{{ details.get('minimum') }}</td>
+                                                <td>{{ details.get('maximum') }}</td>
+                                                <td>{{ details.get('mean') }}</td>
+                                            </tr>
+
+                                        {% endfor %}
+
+                                    </tbody>
+
+                                </table>
+
+                            </div>
+
+                        {% endif %}
+
+                    {% else %}
+
+                        <p class="notice">
+                            No recognized geographic fields or coordinates
+                            were detected in this dataset.
+                        </p>
+
+                    {% endif %}
+
+                    {% if location_summary %}
+
+                        <h3>Location-wise measurement summaries</h3>
+
+                        {% for column, details in (location_summary.items() if location_summary is mapping else []) %}
+
+                            <div class="card parameter-card">
+
+                                <h3>{{ column }}</h3>
+
+                                <p class="notice">
+                                    Location type:
+                                    {{ details.get('location_type', 'Unknown') }}
+                                </p>
+
+                                <div class="table-wrap">
+
+                                    <table>
+
+                                        <thead>
+                                            <tr>
+                                                <th>Location</th>
+                                                <th>Records</th>
+                                                <th>Measurement</th>
+                                                <th>Mean</th>
+                                                <th>Minimum</th>
+                                                <th>Maximum</th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody>
+
+                                            {% for group in details.get('groups', []) %}
+
+                                                {% for parameter, measurement in (group.get('measurements', {}).items() if group.get('measurements') is mapping else []) %}
+
+                                                    <tr>
+                                                        <td>{{ group.get('location') }}</td>
+                                                        <td>{{ group.get('record_count', 0) }}</td>
+                                                        <td>{{ parameter }}</td>
+                                                        <td>{{ measurement.get('mean') }}</td>
+                                                        <td>{{ measurement.get('minimum') }}</td>
+                                                        <td>{{ measurement.get('maximum') }}</td>
+                                                    </tr>
+
+                                                {% endfor %}
+
+                                            {% endfor %}
+
+                                        </tbody>
+
+                                    </table>
+
+                                </div>
+
+                            </div>
+
+                        {% endfor %}
+
+                    {% endif %}
+
+                </section>
+
+                <!-- DATE AND HISTORICAL ANALYSIS -->
+
+                {% set trends = latest_result.historical_trends or {} %}
+
+                <section class="section card">
+
+                    <h2>Date and Historical Trend Analysis</h2>
+
+                    <p class="subtitle">
+                        Date ranges and descriptive measurement trends
+                        derived from the uploaded records.
+                    </p>
+
+                    {% if trends %}
+
+                        {% for date_column, details in (trends.items() if trends is mapping else []) %}
+
+                            <div class="card parameter-card">
+
+                                <h3>{{ date_column }}</h3>
+
+                                <p class="notice">
+                                    Date range:
+                                    {{ details.get('minimum_date') }}
+                                    to
+                                    {{ details.get('maximum_date') }}
+                                </p>
+
+                                <p class="notice">
+                                    Valid dates:
+                                    {{ details.get('valid_date_count', 0) }}
+                                    |
+                                    Invalid dates:
+                                    {{ details.get('invalid_date_count', 0) }}
+                                </p>
+
+                                {% if details.get('yearly_trends') %}
+
+                                    <h3>Yearly trends</h3>
+
+                                    {% for parameter, rows in (details.get('yearly_trends', {}).items() if details.get('yearly_trends') is mapping else []) %}
+
+                                        <h4>{{ parameter }}</h4>
+
+                                        <div class="table-wrap">
+
+                                            <table>
+
+                                                <thead>
+                                                    <tr>
+                                                        <th>Year</th>
+                                                        <th>Records</th>
+                                                        <th>Mean</th>
+                                                        <th>Minimum</th>
+                                                        <th>Maximum</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+
+                                                    {% for row in rows %}
+
+                                                        <tr>
+                                                            <td>{{ row.get('year') }}</td>
+                                                            <td>{{ row.get('count') }}</td>
+                                                            <td>{{ row.get('mean') }}</td>
+                                                            <td>{{ row.get('minimum') }}</td>
+                                                            <td>{{ row.get('maximum') }}</td>
+                                                        </tr>
+
+                                                    {% endfor %}
+
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    {% endfor %}
+
+                                {% endif %}
+
+                                {% if details.get('monthly_trends') %}
+
+                                    <h3>Monthly trends</h3>
+
+                                    {% for parameter, rows in (details.get('monthly_trends', {}).items() if details.get('monthly_trends') is mapping else []) %}
+
+                                        <h4>{{ parameter }}</h4>
+
+                                        <div class="table-wrap">
+
+                                            <table>
+
+                                                <thead>
+                                                    <tr>
+                                                        <th>Period</th>
+                                                        <th>Records</th>
+                                                        <th>Mean</th>
+                                                        <th>Minimum</th>
+                                                        <th>Maximum</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+
+                                                    {% for row in rows %}
+
+                                                        <tr>
+                                                            <td>{{ row.get('period') }}</td>
+                                                            <td>{{ row.get('count') }}</td>
+                                                            <td>{{ row.get('mean') }}</td>
+                                                            <td>{{ row.get('minimum') }}</td>
+                                                            <td>{{ row.get('maximum') }}</td>
+                                                        </tr>
+
+                                                    {% endfor %}
+
+                                                </tbody>
+
+                                            </table>
+
+                                        </div>
+
+                                    {% endfor %}
+
+                                {% endif %}
+
+                            </div>
+
+                        {% endfor %}
+
+                    {% else %}
+
+                        <p class="notice">
+                            No valid date-based trends were detected.
+                            The dataset may not contain a recognizable
+                            date column.
+                        </p>
+
+                    {% endif %}
+
+                </section>
+
+                <!-- CORRELATION ANALYSIS -->
+
+                {% set correlations = latest_result.correlations or [] %}
+
+                <section class="section card">
+
+                    <h2>Correlation Analysis</h2>
+
+                    <p class="subtitle">
+                        Statistical relationships between detected
+                        numeric measurement candidates.
+                    </p>
+
+                    {% if correlations %}
+
+                        <div class="table-wrap">
+
+                            <table>
+
+                                <thead>
+                                    <tr>
+                                        <th>Parameter 1</th>
+                                        <th>Parameter 2</th>
+                                        <th>Correlation</th>
+                                        <th>Strength</th>
+                                        <th>Direction</th>
+                                        <th>Paired Records</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+
+                                    {% for item in correlations %}
+
+                                        <tr>
+                                            <td>{{ item.get('parameter_1') }}</td>
+                                            <td>{{ item.get('parameter_2') }}</td>
+                                            <td>{{ item.get('correlation') }}</td>
+                                            <td>{{ item.get('strength') }}</td>
+                                            <td>{{ item.get('direction') }}</td>
+                                            <td>{{ item.get('paired_records', 0) }}</td>
+                                        </tr>
+
+                                    {% endfor %}
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                    {% else %}
+
+                        <p class="notice">
+                            Correlation analysis requires at least two
+                            suitable numeric measurement columns with
+                            sufficient paired observations.
+                        </p>
+
+                    {% endif %}
+
+                    <p class="notice">
+                        Correlation indicates statistical association.
+                        It does not prove causation or contamination.
+                    </p>
+
+                </section>
+
+        <!-- HEALTH ASSESSMENT -->
+        {% if latest_result.health_assessment %}
+        <section class="section-card" id="health-assessment">
+            <div class="section-heading">
+                <div>
+                    <h2><i class="fas fa-heartbeat"></i> Water Health Assessment</h2>
+                    <p>Assessment based on available water-quality measurements.</p>
+                </div>
+            </div>
+
+            {% set health = latest_result.health_assessment %}
+            <div class="health-summary">
+                <div class="health-summary-icon">
+                    <i class="fas fa-water"></i>
+                </div>
+                <div>
+                    <h3>{{ health.get('overall_status', health.get('status', 'Assessment available')) }}</h3>
+                    <p>{{ health.get('summary', health.get('overall_summary', 'Review the parameter-level assessment below.')) }}</p>
+                </div>
+            </div>
+
+            {% if health.get('risk_level') %}
+            <div class="health-risk-row">
+                <span>Overall risk level</span>
+                <strong>{{ health.get('risk_level') }}</strong>
+            </div>
+            {% endif %}
+
+            {% if health.get('parameters') %}
+            <h3 class="subsection-title">Parameter-level assessment</h3>
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Parameter</th>
+                            <th>Observed Value</th>
+                            <th>Status</th>
+                            <th>Explanation</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for parameter, details in (health.get('parameters', {}).items() if health.get('parameters') is mapping else []) %}
+                        <tr>
+                            <td>{{ parameter }}</td>
+                            <td>
+                                {% if details is mapping %}
+                                    {{ details.get('value', details.get('observed_value', 'N/A')) }}
+                                    {{ details.get('unit', '') }}
+                                {% else %}
+                                    {{ details }}
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if details is mapping %}
+                                    <span class="status-pill">{{ details.get('status', details.get('risk_level', 'Available')) }}</span>
+                                {% else %}
+                                    <span class="status-pill">Available</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if details is mapping %}
+                                    {{ details.get('explanation', details.get('message', 'No explanation available.')) }}
+                                {% else %}
+                                    No additional explanation available.
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {% if health.get('alerts') %}
+            <h3 class="subsection-title">Health alerts</h3>
+            <div class="alert-list">
+                {% for alert in health.get('alerts', []) %}
+                <div class="alert-item">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <span>
+                        {% if alert is mapping %}
+                            {{ alert.get('message', alert.get('description', alert|string)) }}
+                        {% else %}
+                            {{ alert }}
+                        {% endif %}
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if health.get('recommendations') %}
+            <h3 class="subsection-title">Recommended actions</h3>
+            <ul class="recommendation-list">
+                {% for recommendation in health.get('recommendations', []) %}
+                <li>
+                    <i class="fas fa-check-circle"></i>
+                    {% if recommendation is mapping %}
+                        {{ recommendation.get('message', recommendation.get('recommendation', recommendation|string)) }}
+                    {% else %}
+                        {{ recommendation }}
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+
+            <p class="disclaimer">
+                <i class="fas fa-info-circle"></i>
+                This is a preliminary data-based assessment, not a laboratory certification
+                or a substitute for official water-quality testing.
+            </p>
+        </section>
+        {% endif %}
+
+        <!-- PARAMETER STATISTICS -->
+        {% if latest_result.parameter_statistics %}
+        <section class="section-card" id="parameter-details">
+            <div class="section-heading">
+                <div>
+                    <h2><i class="fas fa-chart-bar"></i> Measurement Statistics</h2>
+                    <p>Statistical summaries of detected numeric measurement parameters.</p>
+                </div>
+            </div>
+
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Parameter</th>
+                            <th>Count</th>
+                            <th>Mean</th>
+                            <th>Median</th>
+                            <th>Minimum</th>
+                            <th>Maximum</th>
+                            <th>Standard Deviation</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for parameter, stats in (latest_result.parameter_statistics.items() if latest_result.parameter_statistics is mapping else []) %}
+                        <tr>
+                            <td><strong>{{ parameter }}</strong></td>
+                            <td>{{ stats.get('count', 'N/A') }}</td>
+                            <td>{{ stats.get('mean', 'N/A') }}</td>
+                            <td>{{ stats.get('median', 'N/A') }}</td>
+                            <td>{{ stats.get('min', 'N/A') }}</td>
+                            <td>{{ stats.get('max', 'N/A') }}</td>
+                            <td>{{ stats.get('std', stats.get('standard_deviation', 'N/A')) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- GEMINI AI REPORT -->
+        <section class="section-card" id="ai-report">
+            <div class="section-heading">
+                <div>
+                    <h2><i class="fas fa-robot"></i> Gemini AI Research Report</h2>
+                    <p>Research interpretation generated using Google's Gemini AI.</p>
+                </div>
+                <span class="ai-provider-label">
+                    <i class="fas fa-sparkles"></i> Gemini only
+                </span>
+            </div>
+
+            {% if latest_ai_report %}
+            <div class="ai-report-content">
+                {% if latest_ai_report is mapping %}
+                    {% if latest_ai_report.get('status') == 'error' or latest_ai_report.get('error') %}
+                    <div class="ai-unavailable">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <div>
+                            <h3>Gemini report unavailable</h3>
+                            <p>{{ latest_ai_report.get('message', latest_ai_report.get('error', 'Gemini could not generate the report.')) }}</p>
+                        </div>
+                    </div>
+                    {% else %}
+                        {% set ai_text = latest_ai_report.get('report_markdown', latest_ai_report.get('report', latest_ai_report.get('content', latest_ai_report.get('text', '')))) %}
+                        {% if ai_text %}
+                        <div class="ai-report-text">{{ ai_text }}</div>
+                        {% else %}
+                        <div class="ai-unavailable">
+                            <i class="fas fa-info-circle"></i>
+                            <div>
+                                <h3>No report content available</h3>
+                                <p>Gemini did not return readable report content.</p>
+                            </div>
+                        </div>
+                        {% endif %}
+                    {% endif %}
+                {% else %}
+                    <div class="ai-report-text">{{ latest_ai_report }}</div>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="ai-unavailable">
+                <i class="fas fa-robot"></i>
+                <div>
+                    <h3>Gemini report not available</h3>
+                    <p>
+                        No Gemini-generated report is currently available for this dataset.
+                        Check your GEMINI_API_KEY configuration and try generating the report again.
+                        No alternative AI provider is used.
+                    </p>
+                </div>
+            </div>
+            {% endif %}
+        </section>
+
+        <!-- DATA QUALITY -->
+        {% if latest_result.data_quality %}
+        <section class="section-card" id="data-quality">
+            <div class="section-heading">
+                <div>
+                    <h2><i class="fas fa-clipboard-check"></i> Data Quality Overview</h2>
+                    <p>Completeness and quality indicators for the uploaded dataset.</p>
+                </div>
+            </div>
+
+            <div class="quality-grid">
+                {% for key, value in (latest_result.data_quality.items() if latest_result.data_quality is mapping else []) %}
+                <div class="quality-card">
+                    <span class="quality-label">{{ key|replace('_', ' ')|title }}</span>
+                    <strong>
+                        {% if value is mapping %}
+                            {{ value.get('value', value.get('score', value|string)) }}
+                        {% else %}
+                            {{ value }}
+                        {% endif %}
+                    </strong>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- MISSING VALUE DETAILS -->
+        {% if latest_result.missing_values %}
+        <section class="section-card" id="missing-details">
+            <div class="section-heading">
+                <div>
+                    <h2><i class="fas fa-filter"></i> Missing Values by Column</h2>
+                    <p>Missing-value counts for every detected column.</p>
+                </div>
+            </div>
+
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Column</th>
+                            <th>Missing Values</th>
+                            <th>Missing Percentage</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for column, details in (latest_result.missing_values.items() if latest_result.missing_values is mapping else []) %}
+                        {% set missing_count = details.get('missing_count', 0) if details is mapping else details %}
+                        {% set missing_percentage = details.get('missing_percentage', 0) if details is mapping else 0 %}
+                        <tr>
+                            <td>{{ column }}</td>
+                            <td>{{ missing_count }}</td>
+                            <td>{{ "%.2f"|format(missing_percentage|float) }}%</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- FINAL DATA NOTES -->
+        <section class="section-card" id="analysis-notes">
+            <div class="section-heading">
+                <div>
+                    <h2><i class="fas fa-lightbulb"></i> Analysis Notes</h2>
+                    <p>Important points about interpreting this dataset.</p>
+                </div>
+            </div>
+
+            <ul class="recommendation-list">
+                <li>
+                    <i class="fas fa-check-circle"></i>
+                    Numeric columns are summarized statistically where valid measurements are available.
+                </li>
+                <li>
+                    <i class="fas fa-check-circle"></i>
+                    Categorical columns are analyzed using category frequencies and distributions.
+                </li>
+                <li>
+                    <i class="fas fa-check-circle"></i>
+                    Geographic columns are used to summarize available location information.
+                </li>
+                <li>
+                    <i class="fas fa-check-circle"></i>
+                    Date columns are used to identify the available time range and trends.
+                </li>
+                <li>
+                    <i class="fas fa-check-circle"></i>
+                    Identifier columns are treated as metadata rather than water-quality measurements.
+                </li>
+                {% if not latest_result.get('target_column') %}
+                <li>
+                    <i class="fas fa-info-circle"></i>
+                    No suitable target column was detected. A supervised classification prediction
+                    was therefore not performed.
+                </li>
+                {% endif %}
+            </ul>
+        </section>
+
+    </div>
+    {% else %}
+    <!-- EMPTY RESULTS STATE -->
+    <section class="empty-state">
+        <div class="empty-state-icon">
+            <i class="fas fa-file-upload"></i>
+        </div>
+        <h2>No dataset analyzed yet</h2>
+        <p>
+            Upload a water-quality CSV dataset to begin dynamic analysis,
+            measurement statistics, geographic summaries, and Gemini AI interpretation.
+        </p>
+        <a href="#upload-section" class="primary-button">
+            <i class="fas fa-upload"></i> Upload CSV Dataset
+        </a>
+    </section>
+    {% endif %}
+</section>
+
+<!-- RECENT REPORT HISTORY -->
+<section class="section-card" id="report-history">
+    <div class="section-heading">
+        <div>
+            <h2><i class="fas fa-history"></i> Recent Report History</h2>
+            <p>Previously generated dataset analysis reports.</p>
+        </div>
+    </div>
+
+    {% if reports %}
+    <div class="history-list">
+        {% for report in reports %}
+        <div class="history-item">
+            <div class="history-icon">
+                <i class="fas fa-file-alt"></i>
+            </div>
+
+            <div class="history-info">
+                <h3>{{ report.get('filename', report.get('file_name', 'Dataset report')) }}</h3>
+                <p>
+                    {% if report.get('created_at') %}
+                        {{ report.get('created_at') }}
+                    {% elif report.get('timestamp') %}
+                        {{ report.get('timestamp') }}
+                    {% else %}
+                        Previous analysis
+                    {% endif %}
+                </p>
+            </div>
+
+            <div class="history-actions">
+                {% if report.get('id') %}
+                <a href="{{ url_for('report', report_id=report.get('id')) }}"
+                   class="secondary-button">
+                    <i class="fas fa-eye"></i> View
+                </a>
+                {% elif report.get('_id') %}
+                <a href="{{ url_for('report', report_id=report.get('_id')) }}"
+                   class="secondary-button">
+                    <i class="fas fa-eye"></i> View
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="history-empty">
+        <i class="fas fa-folder-open"></i>
+        <p>No previous reports are available.</p>
+    </div>
+    {% endif %}
+</section>
+
+<footer class="dashboard-footer">
+    <p>
+        AquaSense Water Quality Analysis Platform
+        <span>•</span>
+        Gemini AI-powered research interpretation
+    </p>
+    <p>
+        Data-based insights are preliminary and should be validated using
+        appropriate laboratory testing and official standards.
+    </p>
+</footer>
+
+</main>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Sidebar navigation
+    const sidebarLinks = document.querySelectorAll(".sidebar a[href^='#']");
+
+    sidebarLinks.forEach(function (link) {
+        link.addEventListener("click", function () {
+            sidebarLinks.forEach(function (item) {
+                item.classList.remove("active");
+            });
+            link.classList.add("active");
+        });
+    });
+
+    // Smooth scrolling
+    document.querySelectorAll("a[href^='#']").forEach(function (link) {
+        link.addEventListener("click", function (event) {
+            const targetId = link.getAttribute("href");
+            if (!targetId || targetId === "#") return;
+
+            const target = document.querySelector(targetId);
+            if (target) {
+                event.preventDefault();
+                target.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start"
+                });
+            }
+        });
+    });
+
+    // CSV file name preview
+    const csvInput = document.getElementById("csv_file");
+    const fileNameDisplay = document.getElementById("selected-file-name");
+
+    if (csvInput && fileNameDisplay) {
+        csvInput.addEventListener("change", function () {
+            if (csvInput.files && csvInput.files.length > 0) {
+                fileNameDisplay.textContent = csvInput.files[0].name;
+            } else {
+                fileNameDisplay.textContent = "No file selected";
+            }
+        });
+    }
+
+    // Upload button loading state
+    const uploadForm = document.getElementById("upload-form");
+    const uploadButton = document.getElementById("upload-button");
+
+    if (uploadForm && uploadButton) {
+        uploadForm.addEventListener("submit", function () {
+            uploadButton.disabled = true;
+            uploadButton.innerHTML =
+                '<i class="fas fa-spinner fa-spin"></i> Analyzing dataset...';
+        });
+    }
+
+    // Initialize charts if Chart.js and chart data are available
+    if (typeof Chart !== "undefined") {
+        document.querySelectorAll("canvas[data-chart]").forEach(function (canvas) {
+            const chartData = canvas.dataset.chart;
+            if (!chartData) return;
+
+            try {
+                const parsed = JSON.parse(chartData);
+                new Chart(canvas, parsed);
+            } catch (error) {
+                console.error("Unable to initialize chart:", error);
+            }
+        });
+    }
+});
+</script>
+
+</body>
+</html>

@@ -1,6 +1,12 @@
+
 Flask
-Flask-SQLAlchemy
 pandas
 numpy
 scikit-learn
+joblib
 matplotlib
+seaborn
+reportlab
+python-dotenv
+openai
+shap

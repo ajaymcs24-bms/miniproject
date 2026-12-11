@@ -1,19 +1,19 @@
 
 """
-AquaSense BIS/WHO drinking-water reference registry.
+AquaSense BIS/WHO Drinking-Water Reference Registry
 
 Configured references:
 - BIS IS 10500:2012 (Second Revision)
 - WHO Guidelines for Drinking-water Quality,
   fourth edition with addenda.
 
-Comparisons are made only when units are explicit
-and compatible. These are screening references,
-not a water-safety certification.
+Comparisons require compatible units.
+These are screening references, not a water-safety certification.
 """
 
 import math
 import re
+
 
 BIS_SOURCE = "BIS IS 10500:2012 (Second Revision)"
 
@@ -22,9 +22,10 @@ WHO_SOURCE = (
     "fourth edition with addenda"
 )
 
-# BIS reference limits
-# Maximum limits are in mg/L unless specified otherwise.
-# None means no permissible relaxation is configured.
+
+# =========================================================
+# 1. BIS REFERENCE REGISTRY
+# =========================================================
 
 BIS = {
     "ph": {
@@ -156,8 +157,11 @@ BIS = {
 }
 
 
-# WHO guideline values.
-# True indicates provisional guideline value.
+# =========================================================
+# 2. WHO GUIDELINE REGISTRY
+# =========================================================
+
+# Format: parameter: (guideline value, provisional)
 
 WHO = {
     "arsenic": (0.01, True),
@@ -176,6 +180,63 @@ WHO = {
 }
 
 
+# =========================================================
+# 3. PARAMETER NORMALISATION
+# =========================================================
+
+PARAMETER_ALIASES = {
+    "ph": "ph",
+    "p_h": "ph",
+    "turbidity": "turbidity",
+    "tds": "tds",
+    "total_dissolved_solids": "tds",
+    "hardness": "hardness",
+    "total_hardness": "hardness",
+    "aluminium": "aluminium",
+    "aluminum": "aluminium",
+    "ammonia": "ammonia",
+    "ammonium": "ammonia",
+    "boron": "boron",
+    "calcium": "calcium",
+    "chloramines": "chloramines",
+    "chloramine": "chloramines",
+    "chloride": "chloride",
+    "copper": "copper",
+    "fluoride": "fluoride",
+    "iron": "iron",
+    "magnesium": "magnesium",
+    "manganese": "manganese",
+    "nitrate": "nitrate",
+    "no3": "nitrate",
+    "nitrate_no3": "nitrate",
+    "selenium": "selenium",
+    "sulfate": "sulfate",
+    "sulphate": "sulfate",
+    "so4": "sulfate",
+    "zinc": "zinc",
+    "cadmium": "cadmium",
+    "lead": "lead",
+    "mercury": "mercury",
+    "nickel": "nickel",
+    "chromium": "chromium",
+    "arsenic": "arsenic"
+}
+
+
+def normalize_parameter(parameter):
+    key = re.sub(
+        r"[^a-z0-9]+",
+        "_",
+        str(parameter).strip().lower()
+    ).strip("_")
+
+    return PARAMETER_ALIASES.get(key, key)
+
+
+# =========================================================
+# 4. UNIT NORMALISATION
+# =========================================================
+
 def _unit_key(unit):
 
     if unit is None:
@@ -185,15 +246,19 @@ def _unit_key(unit):
 
     s = s.replace("µ", "u")
     s = s.replace("μ", "u")
-    s = s.replace("litre", "l")
-    s = s.replace("liter", "l")
 
-    s = re.sub(r"\s+", "", s)
+    s = s.replace("litres", "l")
+    s = s.replace("litre", "l")
+    s = s.replace("liters", "l")
+    s = s.replace("liter", "l")
 
     s = s.replace("milligrams", "mg")
     s = s.replace("milligram", "mg")
     s = s.replace("micrograms", "ug")
     s = s.replace("microgram", "ug")
+    s = s.replace("mcg", "ug")
+
+    s = re.sub(r"\s+", "", s)
 
     s = s.replace("per", "/")
     s = s.replace("l-1", "/l")
@@ -201,6 +266,7 @@ def _unit_key(unit):
     aliases = {
         "1": "dimensionless",
         "unitless": "dimensionless",
+        "dimensionless": "dimensionless",
         "ph": "dimensionless",
 
         "mgl": "mg/l",
@@ -208,12 +274,11 @@ def _unit_key(unit):
 
         "ugl": "ug/l",
         "ug/l": "ug/l",
-        "mcg/l": "ug/l",
 
         "ntu": "ntu",
 
         "mg/lascaco3": "mg/lascaco3",
-        "mg/lascl2": "mg/lascl2",
+        "mg/lascl2": "mg/lasc l2",
         "mg/lasno3": "mg/lasno3",
         "mg/lasn": "mg/lasn"
     }
@@ -221,27 +286,46 @@ def _unit_key(unit):
     return aliases.get(s, s or None)
 
 
+# =========================================================
+# 5. SAFE UNIT CONVERSION
+# =========================================================
+
 def _convert(value, supplied, expected):
 
-    a = _unit_key(supplied)
-    b = _unit_key(expected)
+    actual_unit = _unit_key(supplied)
+    expected_unit = _unit_key(expected)
 
-    if a is None or b is None:
+    if actual_unit is None or expected_unit is None:
         return None
 
-    if a == b:
-        return float(value)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
 
-    # Convert micrograms/L to milligrams/L
-    if a == "ug/l" and b == "mg/l":
-        return float(value) / 1000.0
+    if not math.isfinite(number):
+        return None
 
-    # Convert milligrams/L to micrograms/L
-    if a == "mg/l" and b == "ug/l":
-        return float(value) * 1000.0
+    # Exact unit match.
+    if actual_unit == expected_unit:
+        return number
+
+    # Only convert generic mass-concentration units.
+    # Compound units such as "mg/L as N" must never be
+    # converted as if they were generic mg/L.
+
+    if actual_unit == "ug/l" and expected_unit == "mg/l":
+        return number / 1000.0
+
+    if actual_unit == "mg/l" and expected_unit == "ug/l":
+        return number * 1000.0
 
     return None
 
+
+# =========================================================
+# 6. BIS COMPARISON
+# =========================================================
 
 def _bis_compare(key, value, unit):
 
@@ -254,7 +338,11 @@ def _bis_compare(key, value, unit):
             "source": BIS_SOURCE
         }
 
-    actual = _convert(value, unit, ref["unit"])
+    actual = _convert(
+        value,
+        unit,
+        ref["unit"]
+    )
 
     if actual is None:
 
@@ -268,10 +356,11 @@ def _bis_compare(key, value, unit):
             "status": status,
             "message": f"Expected unit: {ref['unit']}",
             "expected_unit": ref["unit"],
+            "actual_unit": unit,
             "source": BIS_SOURCE
         }
 
-    # Special handling for pH
+    # pH range comparison.
     if key == "ph":
 
         inside = (
@@ -346,6 +435,10 @@ def _bis_compare(key, value, unit):
     }
 
 
+# =========================================================
+# 7. WHO COMPARISON
+# =========================================================
+
 def _who_compare(key, value, unit):
 
     ref = WHO.get(key)
@@ -362,16 +455,17 @@ def _who_compare(key, value, unit):
 
     guideline, provisional = ref
 
-    # WHO registry values use mg/L.
-    # Nitrate is expressed as NO3.
-
     expected = (
         "mg/L as NO3"
         if key == "nitrate"
         else "mg/L"
     )
 
-    actual = _convert(value, unit, expected)
+    actual = _convert(
+        value,
+        unit,
+        expected
+    )
 
     if actual is None:
 
@@ -385,6 +479,7 @@ def _who_compare(key, value, unit):
             "status": status,
             "message": f"WHO comparison requires {expected}.",
             "expected_unit": expected,
+            "actual_unit": unit,
             "source": WHO_SOURCE
         }
 
@@ -396,6 +491,7 @@ def _who_compare(key, value, unit):
 
     return {
         "status": status,
+
         "value": actual,
         "unit": expected,
 
@@ -412,18 +508,19 @@ def _who_compare(key, value, unit):
     }
 
 
-def compare_value(parameter, value, unit):
-    """
-    Public function imported by health_risk_engine.py.
+# =========================================================
+# 8. MAIN COMPARISON FUNCTION
+# =========================================================
 
-    Compares a measurement with configured BIS and WHO references.
+def compare_value(parameter, value, unit=None):
+    """
+    Compare one measurement with configured BIS and WHO references.
+
+    Example:
+        compare_value("fluoride", 1.8, "mg/L")
     """
 
-    key = re.sub(
-        r"[^a-z0-9]+",
-        "_",
-        str(parameter).strip().lower()
-    ).strip("_")
+    key = normalize_parameter(parameter)
 
     try:
         number = float(value)
@@ -433,6 +530,7 @@ def compare_value(parameter, value, unit):
         return {
             "status": "invalid_value",
             "message": "Value is not numeric.",
+            "parameter": key,
             "bis": None,
             "who": None,
             "health_based_reference": False
@@ -443,13 +541,23 @@ def compare_value(parameter, value, unit):
         return {
             "status": "invalid_value",
             "message": "Value must be finite.",
+            "parameter": key,
             "bis": None,
             "who": None,
             "health_based_reference": False
         }
 
-    bis = _bis_compare(key, number, unit)
-    who = _who_compare(key, number, unit)
+    bis = _bis_compare(
+        key,
+        number,
+        unit
+    )
+
+    who = _who_compare(
+        key,
+        number,
+        unit
+    )
 
     statuses = {
         bis.get("status"),
@@ -457,19 +565,18 @@ def compare_value(parameter, value, unit):
     }
 
     if "unit_mismatch" in statuses:
-
         overall = "unit_mismatch"
 
     elif "unit_unverified" in statuses:
-
         overall = "unit_unverified"
 
     elif bis.get("status") == "reference_not_verified":
-
         overall = "reference_not_verified"
 
-    else:
+    elif key not in BIS and key not in WHO:
+        overall = "unknown_parameter"
 
+    else:
         overall = "comparison_available"
 
     return {
@@ -493,3 +600,143 @@ def compare_value(parameter, value, unit):
             "who": WHO_SOURCE
         }
     }
+
+
+# =========================================================
+# 9. COMPARE DATASET STATISTICS
+# =========================================================
+
+def compare_dataset_statistics(statistics, unit=None):
+    """
+    Compare a dictionary of dataset parameter statistics.
+
+    Accepted examples:
+
+    {
+        "fluoride": {
+            "mean": 1.8,
+            "unit": "mg/L"
+        },
+        "arsenic": {
+            "mean": 0.02,
+            "unit": "mg/L"
+        }
+    }
+
+    Also accepts simple numeric values.
+    """
+
+    if not isinstance(statistics, dict):
+        raise TypeError(
+            "statistics must be a dictionary."
+        )
+
+    results = {}
+
+    for parameter, details in statistics.items():
+
+        if isinstance(details, dict):
+
+            value = (
+                details.get("mean")
+                if details.get("mean") is not None
+                else details.get("value")
+            )
+
+            actual_unit = (
+                details.get("unit")
+                if details.get("unit") is not None
+                else unit
+            )
+
+        else:
+
+            value = details
+            actual_unit = unit
+
+        if value is None:
+
+            results[parameter] = {
+                "status": "missing_value",
+                "message": "No mean or value was provided."
+            }
+
+            continue
+
+        results[parameter] = compare_value(
+            parameter,
+            value,
+            actual_unit
+        )
+
+    return results
+
+
+# =========================================================
+# 10. REGISTRY METADATA
+# =========================================================
+
+def get_registry_metadata():
+
+    return {
+        "registry_name": "AquaSense BIS/WHO Reference Registry",
+
+        "bis_source": BIS_SOURCE,
+
+        "who_source": WHO_SOURCE,
+
+        "bis_parameter_count": len(BIS),
+
+        "who_parameter_count": len(WHO),
+
+        "configured_parameters": sorted(
+            set(BIS.keys()) | set(WHO.keys())
+        ),
+
+        "bis_only_parameters": sorted(
+            set(BIS.keys()) - set(WHO.keys())
+        ),
+
+        "who_only_parameters": sorted(
+            set(WHO.keys()) - set(BIS.keys())
+        ),
+
+        "unit_conversion_policy": (
+            "Only generic mg/L and ug/L conversions are allowed. "
+            "Compound units such as mg/L as N, mg/L as NO3, "
+            "mg/L as CaCO3 and mg/L as Cl2 require exact matching."
+        ),
+
+        "disclaimer": (
+            "Configured references are screening references. "
+            "Verify the applicable standard, edition, parameter "
+            "definition, sample type and unit before interpreting "
+            "results as regulatory compliance."
+        )
+    }
+
+
+# =========================================================
+# 11. TERMINAL TEST
+# =========================================================
+
+if __name__ == "__main__":
+
+    print("AquaSense Standards Registry")
+
+    print("BIS parameters:", len(BIS))
+    print("WHO parameters:", len(WHO))
+
+    print("\nFluoride test:")
+
+    print(
+        compare_value(
+            "fluoride",
+            1.8,
+            "mg/L"
+        )
+    )
+
+    print("\nRegistry metadata:")
+
+    print(get_registry_metadata())

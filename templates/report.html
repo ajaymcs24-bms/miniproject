@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -430,15 +429,6 @@
             overflow-wrap: anywhere;
         }
 
-        .ai-error {
-            padding: 18px;
-            background: #fff7ed;
-            border: 1px solid #f4d6b5;
-            border-radius: 10px;
-            color: #895a25;
-            line-height: 1.7;
-        }
-
         /* RESPONSIVE DESIGN */
 
         @media(max-width: 1100px) {
@@ -582,7 +572,20 @@
 
 </aside>
 
+
 <main class="main">
+
+    {# Normalize optional ML fields so None never enters arithmetic. #}
+    {% set total_records = (result.get('total_records') or 0)|int %}
+    {% set potable_count = (result.get('potable_count') or 0)|int %}
+    {% set not_potable_count = (result.get('not_potable_count') or 0)|int %}
+    {% set total_missing = (result.get('total_missing') or 0)|int %}
+    {% set training_records = (result.get('training_records') or 0)|int %}
+    {% set testing_records = (result.get('testing_records') or 0)|int %}
+    {% set parameter_statistics = result.get('parameter_statistics') or {} %}
+    {% set missing_values = result.get('missing_values') or {} %}
+    {% set outlier_counts = result.get('outlier_counts') or {} %}
+    {% set prediction_preview = result.get('prediction_preview') or [] %}
 
     <!-- HEADER -->
 
@@ -640,7 +643,7 @@
         <p class="notice">
             Analysis date: {{ report.created_at }}<br>
             Model: Random Forest Classifier<br>
-            Dataset records analyzed: {{ result.total_records }}
+            Dataset records analyzed: {{ total_records }}
         </p>
 
     </section>
@@ -652,25 +655,25 @@
 
         <div class="card">
             <div class="eyebrow">Total records</div>
-            <div class="number">{{ result.total_records }}</div>
+            <div class="number">{{ total_records }}</div>
             <div class="caption">Records analyzed</div>
         </div>
 
         <div class="card">
             <div class="eyebrow">Predicted potable</div>
-            <div class="number accent">{{ result.potable_count }}</div>
+            <div class="number accent">{{ potable_count }}</div>
             <div class="caption">Predicted class 1</div>
         </div>
 
         <div class="card">
             <div class="eyebrow">Predicted not potable</div>
-            <div class="number">{{ result.not_potable_count }}</div>
+            <div class="number">{{ not_potable_count }}</div>
             <div class="caption">Predicted class 0</div>
         </div>
 
         <div class="card">
             <div class="eyebrow">Missing values</div>
-            <div class="number">{{ result.total_missing }}</div>
+            <div class="number">{{ total_missing }}</div>
             <div class="caption">Before imputation</div>
         </div>
 
@@ -748,12 +751,12 @@
 
                 <div class="bar-label">
                     <span>Predicted potable</span>
-                    <span>{{ result.potable_count }}</span>
+                    <span>{{ potable_count }}</span>
                 </div>
 
                 <div class="bar-track">
                     <div class="bar-fill"
-                         style="width: {{ (result.potable_count / result.total_records * 100) if result.total_records else 0 }}%">
+                         style="width: {{ (potable_count / total_records * 100) if total_records else 0 }}%">
                     </div>
                 </div>
 
@@ -763,12 +766,12 @@
 
                 <div class="bar-label">
                     <span>Predicted not potable</span>
-                    <span>{{ result.not_potable_count }}</span>
+                    <span>{{ not_potable_count }}</span>
                 </div>
 
                 <div class="bar-track">
                     <div class="bar-fill amber"
-                         style="width: {{ (result.not_potable_count / result.total_records * 100) if result.total_records else 0 }}%">
+                         style="width: {{ (not_potable_count / total_records * 100) if total_records else 0 }}%">
                     </div>
                 </div>
 
@@ -789,12 +792,12 @@
 
                 <div class="bar-label">
                     <span>Training records</span>
-                    <span>{{ result.training_records or 0 }}</span>
+                    <span>{{ training_records }}</span>
                 </div>
 
                 <div class="bar-track">
                     <div class="bar-fill"
-                         style="width: {{ ((result.training_records or 0) / result.total_records * 100) if result.total_records else 0 }}%">
+                         style="width: {{ (training_records / total_records * 100) if total_records else 0 }}%">
                     </div>
                 </div>
 
@@ -804,12 +807,12 @@
 
                 <div class="bar-label">
                     <span>Testing records</span>
-                    <span>{{ result.testing_records or 0 }}</span>
+                    <span>{{ testing_records }}</span>
                 </div>
 
                 <div class="bar-track">
                     <div class="bar-fill"
-                         style="width: {{ ((result.testing_records or 0) / result.total_records * 100) if result.total_records else 0 }}%">
+                         style="width: {{ (testing_records / total_records * 100) if total_records else 0 }}%">
                     </div>
                 </div>
 
@@ -837,7 +840,7 @@
 
         <div class="grid parameter-grid">
 
-            {% for parameter, values in result.parameter_statistics.items() %}
+            {% for parameter, values in parameter_statistics.items() %}
 
                 <div class="card parameter-card">
 
@@ -873,7 +876,7 @@
                         <div>
                             <small>IQR OUTLIERS</small>
                             <strong>
-                                {{ result.outlier_counts.get(parameter, 0) }}
+                                {{ outlier_counts.get(parameter, 0) or 0 }}
                             </strong>
                         </div>
 
@@ -905,18 +908,18 @@
 
             <h2>5. Missing Value Analysis</h2>
 
-            {% for parameter, count in result.missing_values.items() %}
+            {% for parameter, count in missing_values.items() %}
 
                 <div class="bar-row">
 
                     <div class="bar-label">
                         <span>{{ parameter }}</span>
-                        <span>{{ count }}</span>
+                        <span>{{ count or 0 }}</span>
                     </div>
 
                     <div class="bar-track">
                         <div class="bar-fill amber"
-                             style="width: {{ (count / result.total_records * 100) if result.total_records else 0 }}%">
+                             style="width: {{ ((((count or 0)|int) / total_records) * 100) if total_records else 0 }}%">
                         </div>
                     </div>
 
@@ -954,7 +957,7 @@
 
                     <tbody>
 
-                        {% for item in result.prediction_preview %}
+                        {% for item in prediction_preview %}
 
                             <tr>
 
@@ -1008,26 +1011,26 @@
 
         {% if health %}
 
-            {% set assessed = summary.get(
+            {% set assessed = (summary.get(
                 'total_numeric_parameters',
                 parameters|length
-            ) %}
+            ) or 0)|int %}
 
-            {% set within = summary.get(
+            {% set within = (summary.get(
                 'within_configured_limits', 0
-            ) %}
+            ) or 0)|int %}
 
-            {% set review = summary.get(
+            {% set review = (summary.get(
                 'review_required', 0
-            ) %}
+            ) or 0)|int %}
 
-            {% set high = summary.get(
+            {% set high = (summary.get(
                 'high_attention', 0
-            ) %}
+            ) or 0)|int %}
 
-            {% set undetermined = summary.get(
+            {% set undetermined = (summary.get(
                 'undetermined', 0
-            ) %}
+            ) or 0)|int %}
 
             {% set comparable = within + review + high %}
             {% set attention = review + high %}
@@ -1575,30 +1578,13 @@
                 <h2>8. AquaSense AI Research Report</h2>
 
                 <p class="subtitle">
-                    AI interpretation combined with external
-                    water-quality research.
+                    Local AI interpretation of the uploaded dataset and calculated findings.
                 </p>
             </div>
 
-            {% if ai_report and ai_report.status == 'success' %}
-
-                <span class="badge badge-success">
-                    Research completed
-                </span>
-
-            {% elif ai_report and ai_report.status == 'unavailable' %}
-
-                <span class="badge badge-warning">
-                    Research unavailable
-                </span>
-
-            {% else %}
-
-                <span class="badge">
-                    Not generated
-                </span>
-
-            {% endif %}
+            <span class="badge badge-success">
+                Ollama AI Integrated
+            </span>
 
         </div>
 
@@ -1607,11 +1593,10 @@
 
             <div class="ai-status">
 
-                <strong>AI research completed.</strong>
+                <strong>Ollama AI research completed.</strong>
 
                 <span>
-                    The generated interpretation is based on the
-                    available dataset findings and retrieved research.
+                    Your dataset has been interpreted using the configured local Ollama model.
                 </span>
 
             </div>
@@ -1675,102 +1660,36 @@
 
                     <p class="notice">
                         No external source citations were returned.
-                        Do not treat this AI interpretation as
-                        independently verified research.
                     </p>
 
                 {% endif %}
 
             </div>
-
-
-            <p class="notice">
-                AI-generated interpretation is for informational
-                and educational purposes. Verify standards and
-                health-related conclusions using authoritative
-                sources and laboratory tests.
-            </p>
-
-
-        {% elif ai_report and ai_report.status == 'unavailable' %}
-
-
-            <!-- AI ERROR MESSAGE -->
-
-            <div class="ai-error">
-
-                <h3>AI research could not be completed.</h3>
-
-                <p>
-                    The machine-learning and scientific assessment
-                    results above remain available.
-                </p>
-
-                {% set error_message = ai_report.get(
-                    'error',
-                    'The AI service could not complete the research request.'
-                ) %}
-
-                <p>
-                    <strong>Error details:</strong>
-                    {{ error_message }}
-                </p>
-
-                {% if 'rate limit' in error_message|lower
-                      or '429' in error_message %}
-
-                    <p>
-                        <strong>What you can do:</strong>
-                    </p>
-
-                    <ul>
-                        <li>Wait before submitting another AI request.</li>
-                        <li>Check your Gemini API usage and rate limits.</li>
-                        <li>Verify the API project's billing and quota.</li>
-                        <li>Check the terminal for the complete error.</li>
-                    </ul>
-
-                {% elif 'api key' in error_message|lower
-                      or 'authentication' in error_message|lower
-                      or '401' in error_message %}
-
-                    <p>
-                        Check that your Gemini API key is valid,
-                        correctly configured and available to Flask.
-                    </p>
-
-                {% else %}
-
-                    <p>
-                        Check your Gemini API configuration, network
-                        connection and terminal error details.
-                    </p>
-
-                {% endif %}
-
-            </div>
-
-
-            {% if ai_report.report_markdown %}
-
-                <div class="ai-content">
-                    {{ ai_report.report_markdown }}
-                </div>
-
-            {% endif %}
 
 
         {% else %}
 
             <div class="ai-status">
 
-                AI interpretation is not available for this report.
-                The scientific and machine-learning results above
-                remain available.
+                <strong>Ollama AI is integrated with AquaSense.</strong>
+
+                <span>
+                    AI report generation is temporarily unavailable for this report.
+                    Your machine-learning and scientific assessment
+                    results remain available.
+                </span>
 
             </div>
 
         {% endif %}
+
+
+        <p class="notice">
+            AI-generated interpretation is for informational
+            and educational purposes. Verify standards and
+            health-related conclusions using authoritative
+            sources and laboratory tests.
+        </p>
 
     </section>
 
@@ -1811,16 +1730,12 @@
 
         <a class="btn btn-outline"
            href="{{ url_for('history') }}">
-
             ← Back to history
-
         </a>
 
         <a class="btn"
            href="{{ url_for('dashboard') }}">
-
             Return to dashboard
-
         </a>
 
     </div>

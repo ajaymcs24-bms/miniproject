@@ -3,13 +3,14 @@
 AquaSense - Dynamic Scientific Health Risk Assessment Engine
 
 Features:
-- Analyses eligible numeric columns in uploaded CSV files.
-- Identifies supported water-quality parameters.
-- Uses standards.py as the single source of BIS and WHO limits.
-- Checks units before making reference comparisons.
-- Compares dataset averages and individual records.
-- Separates high attention, review required and undetermined results.
-- Does not invent standards for unidentified measurements.
+- Supports changing CSV column structures.
+- Identifies recognized water-quality parameters.
+- Uses standards.py as the source of BIS and WHO references.
+- Checks parameter identity and measurement units.
+- Compares average values and individual records.
+- Separates high attention, review required and undetermined.
+- Excludes IDs, coordinates, dates and target columns.
+- Does not invent standards for unknown measurements.
 
 This is a screening tool, not a drinking-water safety certification.
 """
@@ -500,7 +501,10 @@ HEALTH_CONTEXT = {
 # =========================================================
 
 PARAMETER_ALIASES = {
-    "ph": ["ph", "phvalue"],
+    "ph": [
+        "ph",
+        "phvalue"
+    ],
 
     "hardness": [
         "hardness",
@@ -513,13 +517,13 @@ PARAMETER_ALIASES = {
         "so4"
     ],
 
-    "turbidity": ["turbidity"],
+    "turbidity": [
+        "turbidity"
+    ],
 
     "solids": [
-        "solids",
-        "totalsolids",
-        "tss",
-        "totalsuspendedsolids"
+        "totalsuspendedsolids",
+        "tss"
     ],
 
     "tds": [
@@ -559,27 +563,21 @@ PARAMETER_ALIASES = {
     ],
 
     "fluoride": ["fluoride"],
-
     "arsenic": ["arsenic"],
-
     "lead": ["lead"],
-
     "iron": ["iron"],
 
-    "chloride": ["chloride", "chlorides"],
+    "chloride": [
+        "chloride",
+        "chlorides"
+    ],
 
     "calcium": ["calcium"],
-
     "magnesium": ["magnesium"],
-
     "manganese": ["manganese"],
-
     "copper": ["copper"],
-
     "cadmium": ["cadmium"],
-
     "chromium": ["chromium"],
-
     "zinc": ["zinc"],
 
     "ammonia": [
@@ -595,16 +593,70 @@ PARAMETER_ALIASES = {
     ],
 
     "nickel": ["nickel"],
-
     "selenium": ["selenium"],
-
     "mercury": ["mercury"]
 }
 
 
 # =========================================================
-# 3. GENERAL HELPERS
+# 3. METADATA DETECTION
 # =========================================================
+
+TARGET_ALIASES = {
+    "potability",
+    "potable",
+    "target",
+    "label",
+    "class",
+    "waterqualityclass"
+}
+
+ID_ALIASES = {
+    "id",
+    "sampleid",
+    "recordid",
+    "stationid",
+    "wellid",
+    "serialnumber",
+    "sno",
+    "index"
+}
+
+METADATA_ALIASES = {
+    "state",
+    "statename",
+    "province",
+    "district",
+    "districtname",
+    "block",
+    "taluk",
+    "taluka",
+    "tehsil",
+    "subdistrict",
+    "village",
+    "grampanchayat",
+    "panchayat",
+    "watersource",
+    "sourcetype",
+    "latitude",
+    "longitude",
+    "lat",
+    "lon",
+    "long",
+    "pincode",
+    "postalcode",
+    "year",
+    "month",
+    "day",
+    "station",
+    "agency",
+    "river",
+    "basin",
+    "tributary",
+    "subtributary",
+    "localsriver"
+}
+
 
 def normalize_name(value):
     return re.sub(
@@ -615,29 +667,39 @@ def normalize_name(value):
 
 
 def identify_parameter(column_name):
-    normalized = normalize_name(column_name)
+    """
+    Strict parameter identification.
 
-    # Exact matching first.
+    Exact aliases are preferred. This avoids treating unrelated
+    names such as 'Lead Time' as a lead concentration.
+    """
+
+    name = str(column_name).strip()
+
+    name = re.sub(
+        r"[\(\[].*?[\)\]]",
+        "",
+        name
+    )
+
+    normalized = normalize_name(name)
+
     for parameter, aliases in PARAMETER_ALIASES.items():
+
         for alias in aliases:
+
             if normalized == normalize_name(alias):
                 return parameter
-
-    # Longer names can contain parameter names.
-    # Avoid matching short chemical symbols in unrelated names.
-    for parameter, aliases in PARAMETER_ALIASES.items():
-        for alias in aliases:
-            alias_normalized = normalize_name(alias)
-
-            if len(alias_normalized) >= 5:
-                if alias_normalized in normalized:
-                    return parameter
 
     return None
 
 
 def get_numeric_values(series):
-    values = pd.to_numeric(series, errors="coerce")
+
+    values = pd.to_numeric(
+        series,
+        errors="coerce"
+    )
 
     values = values.replace(
         [np.inf, -np.inf],
@@ -648,14 +710,6 @@ def get_numeric_values(series):
 
 
 def get_unit_from_column(column_name):
-    """
-    Extract units from column labels.
-
-    Examples:
-        Fluoride (mg/L)
-        Turbidity [NTU]
-        Hardness (mg/L as CaCO3)
-    """
 
     match = re.search(
         r"[\(\[]\s*([^\)\]]+)\s*[\)\]]",
@@ -669,7 +723,9 @@ def get_unit_from_column(column_name):
 
 
 def safe_number(value):
+
     try:
+
         number = float(value)
 
         if not math.isfinite(number):
@@ -682,34 +738,37 @@ def safe_number(value):
 
 
 def is_metadata_column(column_name):
+    """
+    Exclude known metadata and target columns.
+
+    Matching is based on normalized exact names rather than
+    broad substring matching.
+    """
+
     name = normalize_name(column_name)
 
-    exact_metadata = {
-        "id",
-        "sampleid",
-        "recordid",
-        "serialnumber",
-        "sno",
-        "index",
-        "unnamed0"
-    }
-
-    if name in exact_metadata:
+    if name in TARGET_ALIASES:
         return True
 
-    metadata_words = (
-        "latitude",
-        "longitude",
-        "timestamp",
-        "datetime",
-        "date",
-        "time",
-        "stationid",
-        "sampleid",
-        "recordid"
-    )
+    if name in ID_ALIASES:
+        return True
 
-    return any(word in name for word in metadata_words)
+    if name in METADATA_ALIASES:
+        return True
+
+    if name.endswith("date"):
+        return True
+
+    if name.endswith("datetime"):
+        return True
+
+    if name.endswith("timestamp"):
+        return True
+
+    if name.endswith("id"):
+        return True
+
+    return False
 
 
 # =========================================================
@@ -717,33 +776,39 @@ def is_metadata_column(column_name):
 # =========================================================
 
 def calculate_statistics(series):
-    values = get_numeric_values(series)
+
+    converted = pd.to_numeric(
+        series,
+        errors="coerce"
+    ).replace(
+        [np.inf, -np.inf],
+        np.nan
+    )
+
+    values = converted.dropna()
 
     if values.empty:
         return None
 
     q1 = values.quantile(0.25)
+
     q3 = values.quantile(0.75)
 
     iqr = q3 - q1
 
     lower_limit = q1 - 1.5 * iqr
+
     upper_limit = q3 + 1.5 * iqr
 
     outliers = values[
-        (values < lower_limit) |
-        (values > upper_limit)
+        (values < lower_limit)
+        | (values > upper_limit)
     ]
 
     return {
         "count": int(values.count()),
 
-        "missing": int(
-            pd.to_numeric(
-                series,
-                errors="coerce"
-            ).isna().sum()
-        ),
+        "missing": int(converted.isna().sum()),
 
         "mean": safe_number(values.mean()),
 
@@ -753,9 +818,7 @@ def calculate_statistics(series):
 
         "maximum": safe_number(values.max()),
 
-        "standard_deviation": safe_number(
-            values.std()
-        ),
+        "standard_deviation": safe_number(values.std()),
 
         "q1": safe_number(q1),
 
@@ -775,29 +838,35 @@ def calculate_statistics(series):
 # 5. STANDARDS REGISTRY INTEGRATION
 # =========================================================
 
-def compare_with_standard(column_name, parameter_key, value):
+def compare_with_standard(
+    column_name,
+    parameter_key,
+    value
+):
     """
-    Calls the actual standards.py function:
+    Uses standards.py as the only source of configured references.
 
+    Expected interface:
         compare_value(parameter, value, unit)
-
-    The parameter key must be the normalized registry key.
     """
 
-    actual_unit = get_unit_from_column(column_name)
+    actual_unit = get_unit_from_column(
+        column_name
+    )
 
-    # pH is dimensionless.
     if parameter_key == "ph" and actual_unit is None:
         actual_unit = "dimensionless"
 
     try:
+
         comparison = compare_value(
             parameter_key,
             value,
             actual_unit
         )
 
-    except Exception as error:
+    except Exception:
+
         logger.exception(
             "Standard comparison failed for %s",
             column_name
@@ -805,15 +874,24 @@ def compare_with_standard(column_name, parameter_key, value):
 
         return {
             "status": "comparison_error",
-            "message": str(error),
-            "standard": None
+            "message": (
+                "The standards comparison could not be completed."
+            ),
+            "standard": None,
+            "bis": None,
+            "who": None
         }
 
     if not isinstance(comparison, dict):
+
         return {
             "status": "comparison_error",
-            "message": "Unexpected response from standards.py.",
-            "standard": None
+            "message": (
+                "Unexpected response from standards.py."
+            ),
+            "standard": None,
+            "bis": None,
+            "who": None
         }
 
     return {
@@ -837,10 +915,11 @@ def compare_with_standard(column_name, parameter_key, value):
 
 
 # =========================================================
-# 6. CLASSIFY A COMPARISON
+# 6. COMPARISON CLASSIFICATION
 # =========================================================
 
 def classify_comparison(comparison_result):
+
     if not comparison_result:
         return "undetermined"
 
@@ -849,32 +928,28 @@ def classify_comparison(comparison_result):
     )
 
     bis = comparison.get("bis") or {}
+
     who = comparison.get("who") or {}
 
     bis_status = bis.get("status")
+
     who_status = who.get("status")
 
-    # High attention:
-    # BIS permissible limit exceeded, or WHO guideline exceeded.
     if (
         bis_status == "above_permissible_or_no_relaxation"
         or who_status == "above_guideline"
     ):
         return "high"
 
-    # Above BIS acceptable limit but within permissible limit.
     if bis_status == "above_acceptable_within_permissible":
         return "review_required"
 
-    # pH outside its configured acceptable range.
     if bis_status == "outside_acceptable":
         return "review_required"
 
-    # A verified BIS comparison within limits.
     if bis_status == "within_acceptable":
         return "within_configured_limit"
 
-    # WHO-only reference, if available.
     if who_status == "within_guideline":
         return "within_configured_limit"
 
@@ -890,41 +965,58 @@ def analyse_individual_samples(
     column_name,
     parameter_key
 ):
-    """
-    Compares each valid individual measurement.
-
-    Repeated values are compared once and their frequencies
-    are used to calculate record counts.
-    """
 
     values = pd.to_numeric(
         series,
         errors="coerce"
-    )
-
-    values = values.replace(
+    ).replace(
         [np.inf, -np.inf],
         np.nan
     )
 
     valid_values = values.dropna()
 
+    total = int(len(valid_values))
+
     result = {
-        "records_checked": int(len(valid_values)),
+        "records_checked": total,
+
         "records_compared": 0,
+
         "records_above_reference": 0,
+
         "records_with_review_required": 0,
+
+        "records_within_configured_limit": 0,
+
         "records_undetermined": 0,
+
         "above_reference_percentage": None,
+
         "review_required_percentage": None,
+
         "comparison_available": False,
+
         "sample_comparison_note": None
     }
 
-    if valid_values.empty:
+    if total == 0:
+
         result["sample_comparison_note"] = (
             "No valid numeric measurements were available."
         )
+
+        return result
+
+    if not parameter_key:
+
+        result["records_undetermined"] = total
+
+        result["sample_comparison_note"] = (
+            "Parameter identity is unverified. Individual "
+            "standard comparisons were not attempted."
+        )
+
         return result
 
     counts = {
@@ -934,8 +1026,9 @@ def analyse_individual_samples(
         "undetermined": 0
     }
 
-    # Efficiently compare repeated values once.
-    frequencies = valid_values.value_counts(dropna=True)
+    frequencies = valid_values.value_counts(
+        dropna=True
+    )
 
     for value, frequency in frequencies.items():
 
@@ -951,12 +1044,14 @@ def analyse_individual_samples(
 
         counts[classification] += int(frequency)
 
-    total = int(len(valid_values))
-
     result["records_above_reference"] = counts["high"]
 
     result["records_with_review_required"] = (
         counts["review_required"]
+    )
+
+    result["records_within_configured_limit"] = (
+        counts["within_configured_limit"]
     )
 
     result["records_undetermined"] = (
@@ -984,9 +1079,10 @@ def analyse_individual_samples(
         )
 
     else:
+
         result["sample_comparison_note"] = (
             "Individual comparison could not be completed "
-            "because the parameter identity, unit or reference "
+            "because parameter identity, unit or reference "
             "was not verified."
         )
 
@@ -1001,12 +1097,16 @@ def assess_parameter(frame, column_name):
 
     series = frame[column_name]
 
-    statistics = calculate_statistics(series)
+    statistics = calculate_statistics(
+        series
+    )
 
     if statistics is None:
         return None
 
-    parameter_key = identify_parameter(column_name)
+    parameter_key = identify_parameter(
+        column_name
+    )
 
     context = HEALTH_CONTEXT.get(
         parameter_key,
@@ -1027,10 +1127,12 @@ def assess_parameter(frame, column_name):
 
         standard_result = {
             "status": "unknown_parameter",
+
             "message": (
                 "The parameter was detected statistically, "
                 "but its identity could not be confidently verified."
             ),
+
             "standard": None,
             "bis": None,
             "who": None
@@ -1046,25 +1148,45 @@ def assess_parameter(frame, column_name):
         parameter_key
     )
 
-    # Correctly escalate risk based on individual samples.
     if sample_results["records_above_reference"] > 0:
+
         risk_level = "high"
 
-    elif (
-        sample_results["records_with_review_required"] > 0
-    ):
+    elif sample_results["records_with_review_required"] > 0:
+
         risk_level = "review_required"
 
     else:
+
         risk_level = average_risk
 
-    unit = get_unit_from_column(column_name)
+    unit = get_unit_from_column(
+        column_name
+    )
 
     if not unit and parameter_key == "ph":
         unit = "dimensionless"
 
     if not unit:
         unit = "Not provided"
+
+    if not parameter_key:
+
+        confidence = "Unverified parameter identity"
+
+    elif standard_result["status"] in (
+        "unit_mismatch",
+        "unit_unverified",
+        "reference_not_verified",
+        "comparison_error",
+        "invalid_value"
+    ):
+
+        confidence = "Limited"
+
+    else:
+
+        confidence = "Preliminary"
 
     return {
         "column": str(column_name),
@@ -1104,18 +1226,7 @@ def assess_parameter(frame, column_name):
             ]
         ),
 
-        "confidence": (
-            "Limited"
-            if standard_result["status"] in (
-                "unknown_parameter",
-                "unit_mismatch",
-                "reference_not_verified",
-                "unit_unverified",
-                "comparison_error",
-                "invalid_value"
-            )
-            else "Preliminary"
-        )
+        "confidence": confidence
     }
 
 
@@ -1140,7 +1251,11 @@ def calculate_overall_summary(parameter_results):
 
         "total_individual_exceedances": 0,
 
-        "total_individual_reviews": 0
+        "total_individual_reviews": 0,
+
+        "total_individual_within_limits": 0,
+
+        "total_individual_undetermined": 0
     }
 
     for parameter in parameter_results:
@@ -1151,15 +1266,19 @@ def calculate_overall_summary(parameter_results):
         )
 
         if risk == "within_configured_limit":
+
             summary["within_configured_limits"] += 1
 
         elif risk == "review_required":
+
             summary["review_required"] += 1
 
         elif risk == "high":
+
             summary["high_attention"] += 1
 
         else:
+
             summary["undetermined"] += 1
 
         individual = parameter.get(
@@ -1181,13 +1300,30 @@ def calculate_overall_summary(parameter_results):
             ) or 0
         )
 
-        summary["total_individual_exceedances"] += (
-            exceedances
+        within = int(
+            individual.get(
+                "records_within_configured_limit",
+                0
+            ) or 0
         )
+
+        undetermined = int(
+            individual.get(
+                "records_undetermined",
+                0
+            ) or 0
+        )
+
+        summary["total_individual_exceedances"] += exceedances
 
         summary["total_individual_reviews"] += reviews
 
+        summary["total_individual_within_limits"] += within
+
+        summary["total_individual_undetermined"] += undetermined
+
         if exceedances > 0:
+
             summary[
                 "parameters_with_individual_exceedances"
             ] += 1
@@ -1201,23 +1337,32 @@ def calculate_overall_summary(parameter_results):
 
 def build_health_assessment(frame):
     """
-    Main function called from app.py:
+    Main public function called by app.py:
 
-        health_assessment = build_health_assessment(df)
+        health_assessment = build_health_assessment(frame)
 
-    Analyses all eligible numerical columns.
+    Recognized water-quality parameters receive standards-based
+    screening. Other numeric columns are statistically profiled
+    but do not receive invented drinking-water limits.
     """
 
     if frame is None or frame.empty:
 
         return {
             "status": "error",
+
             "message": "The uploaded dataset is empty.",
+
             "overall_status": "no_data",
+
             "dataset_information": {},
+
             "summary": {},
+
             "parameters": [],
+
             "skipped_columns": [],
+
             "disclaimer": (
                 "No assessment was possible because the dataset is empty."
             )
@@ -1230,7 +1375,9 @@ def build_health_assessment(frame):
     for column in frame.columns:
 
         if is_metadata_column(column):
+
             skipped_columns.append(str(column))
+
             continue
 
         numeric_values = get_numeric_values(
@@ -1238,10 +1385,13 @@ def build_health_assessment(frame):
         )
 
         if numeric_values.empty:
+
             skipped_columns.append(str(column))
+
             continue
 
         try:
+
             result = assess_parameter(
                 frame,
                 column
@@ -1251,6 +1401,7 @@ def build_health_assessment(frame):
                 parameter_results.append(result)
 
         except Exception:
+
             logger.exception(
                 "Failed to assess parameter: %s",
                 column
@@ -1320,3 +1471,28 @@ def build_health_assessment(frame):
             "accredited laboratory testing."
         )
     }
+
+
+# =========================================================
+# 11. TERMINAL TEST
+# =========================================================
+
+if __name__ == "__main__":
+
+    print("AquaSense Health Risk Engine")
+
+    print("Standards registry: Connected")
+
+    print(
+        "Health context parameters:",
+        len(HEALTH_CONTEXT)
+    )
+
+    print(
+        "Parameter aliases:",
+        len(PARAMETER_ALIASES)
+    )
+
+    print(
+        "Health assessment function: Ready"
+    )
